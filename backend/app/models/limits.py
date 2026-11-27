@@ -1,0 +1,12 @@
+"""Field-length contracts shared by ORM columns and Pydantic schemas."""
+
+SUBJECT_MAX = 200
+BODY_MAX = 20_000
+NAME_MAX = 120
+EMAIL_MAX = 254
+KB_TITLE_MAX = 200
+KB_CONTENT_MAX = 50_000
+KB_TAG_MAX = 50
+KB_TAGS_MAX_COUNT = 20
+REVIEW_NOTE_MAX = 2_000
+SEARCH_QUERY_MAX = 500

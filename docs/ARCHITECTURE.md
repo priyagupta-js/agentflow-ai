@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Approved for build (v0.1) |
+| Status | Phase 3 complete (backend API + mock pipeline) |
 | Build window | 1 day (~11 focused hours) |
 | Target roles | AI Agent Engineer · AI Application Developer · Full-Stack AI Developer · Python Backend (AI) |
 
@@ -118,7 +118,9 @@ class BaseAgent(ABC, Generic[InT, OutT]):
 | 3 | Resolution | Sonnet | Ticket + classification + articles (+ reviewer feedback on revision) | `draft_response`, `resolution_steps[]`, `cited_article_ids[]`, `confidence` | Grounded generation; must cite KB IDs |
 | 4 | Quality Review | Sonnet | Everything above | `verdict` (`pass`/`revise`/`escalate`), `scores` (grounding, completeness, tone 1–5), `issues[]` | LLM-as-judge with rubric |
 
-Model IDs live in config (`CLAUDE_MODEL_FAST`, `CLAUDE_MODEL_SMART`) — never hard-coded.
+Model, `max_tokens`, temperature and prompt version are set per agent in `config/agents.yaml` — never hard-coded.
+
+**Pipeline modes** (`pipeline.mode` in `agents.yaml`, ADR-012): `mock` runs a deterministic, config-driven pipeline (`config/mock_pipeline.yaml`) that writes real runs, executions and drafts without calling Claude, so the UI can be built first. `live` (Phase 5) runs the Claude agents. Both implement the same `Orchestrator` interface and share `StepRecorder`, which persists every step.
 
 ### Orchestration flow & routing rules
 
@@ -142,11 +144,13 @@ Model IDs live in config (`CLAUDE_MODEL_FAST`, `CLAUDE_MODEL_SMART`) — never h
 | Table | Key columns |
 |---|---|
 | `tickets` | `id` (UUID), `subject`, `body`, `customer_name`, `customer_email`, `channel`, `status`, `category`, `priority`, `urgency`, `sentiment`, `created_at`, `updated_at` |
-| `pipeline_runs` | `id`, `ticket_id` FK, `status` (queued/running/succeeded/failed), `started_at`, `finished_at`, `total_input_tokens`, `total_output_tokens`, `total_cost_usd`, `error` |
-| `agent_executions` | `id`, `run_id` FK, `agent_name`, `step_order`, `attempt`, `status`, `model`, `prompt_version`, `input_json`, `output_json`, `input_tokens`, `output_tokens`, `latency_ms`, `error`, `created_at` |
+| `pipeline_runs` | `id`, `ticket_id` FK, `status` (queued/running/succeeded/failed), `mode` (mock/live), `started_at`, `finished_at`, `duration_ms`, `total_input_tokens`, `total_output_tokens`, `total_cost_usd`, `error` |
+| `agent_executions` | `id`, `run_id` FK, `agent_name`, `step_order`, `attempt`, `status`, `model`, `prompt_version`, `input_json`, `output_json`, `input_tokens`, `output_tokens`, `cost_usd`, `latency_ms`, `error`, `created_at`, `finished_at` |
 | `ai_responses` | `id`, `ticket_id` FK, `run_id` FK, `version`, `draft_body`, `final_body`, `confidence`, `qa_verdict`, `qa_scores_json`, `cited_article_ids`, `status` (pending_approval/approved/rejected), `reviewed_by`, `review_note`, `reviewed_at` |
-| `kb_articles` | `id`, `title`, `content`, `category`, `tags`, `created_at`, `updated_at` |
-| `kb_articles_fts` | FTS5 virtual table over `title`, `content`, `tags` (kept in sync by triggers) |
+| `kb_articles` | `id` (integer; FTS5 rowid), `title`, `content`, `category`, `tags`, `created_at`, `updated_at` |
+| `kb_articles_fts` | FTS5 virtual table over `title`, `content`, `tags`, porter stemming, kept in sync by insert/update/delete triggers (created in the initial Alembic migration) |
+
+IDs are UUIDs except `kb_articles`. Deleting a ticket cascades to its runs, executions and responses (blocked with `409` while a run is active).
 
 **Ticket status machine:** `new → processing → pending_approval → resolved` with side exits `escalated`, `failed`, `rejected → processing` (re-run).
 
@@ -156,19 +160,24 @@ Model IDs live in config (`CLAUDE_MODEL_FAST`, `CLAUDE_MODEL_SMART`) — never h
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/health` | Liveness + DB check |
-| POST / GET | `/tickets` | Create · list (filters: status, priority, category, `q`; pagination `limit/offset`) |
-| GET / PATCH / DELETE | `/tickets/{id}` | Read · update · delete |
-| POST | `/tickets/{id}/runs` | Trigger pipeline → `202` + run |
-| GET | `/tickets/{id}/runs` · `/runs/{id}` | Run history · run detail with agent executions |
-| GET | `/tickets/{id}/responses` | AI drafts for a ticket |
-| PATCH | `/responses/{id}` | Edit draft |
-| POST | `/responses/{id}/approve` · `/reject` | HITL decisions |
-| CRUD | `/kb/articles` | Knowledge base management |
-| GET | `/kb/search?q=` | FTS5 BM25 search (same function the agent's tool uses) |
-| GET | `/metrics/overview` | Ticket counts by status, approval rate, avg latency, tokens, cost |
+| GET | `/health` | Liveness, DB check, active pipeline mode |
+| POST / GET | `/tickets` | Create · list (filters: `status`, `priority`, `category`, `q`; pagination `limit`/`offset`) |
+| GET / PATCH / DELETE | `/tickets/{id}` | Read · partial update · delete (`409` if a run is active) |
+| POST | `/tickets/{id}/runs` | Trigger pipeline → `202` + queued run (`409` if one is active, `501` if mode unavailable) |
+| GET | `/tickets/{id}/runs` | Run history for a ticket |
+| GET | `/runs/{id}` | Run detail with ordered agent executions (poll this while running) |
+| GET | `/agent-executions` | Recent executions across runs (filter `agent_name`; paginated) |
+| GET | `/tickets/{id}/responses` | AI drafts for a ticket (newest version first) |
+| GET | `/responses` | All drafts / approval queue (filter `status=pending_approval`; paginated) |
+| GET / PATCH | `/responses/{id}` | Read · edit pending draft (stored as `final_body`, AI draft kept) |
+| POST | `/responses/{id}/approve` · `/reject` | HITL decisions (`reviewed_by` required; reject needs `review_note`; `409` if already reviewed) |
+| POST / GET | `/kb/articles` | Create · list (filter `category`; paginated) |
+| GET / PATCH / DELETE | `/kb/articles/{id}` | Read · update · delete |
+| GET | `/kb/search?q=&category=&limit=` | FTS5 BM25 search with highlighted snippets (same function the agent's tool uses) |
+| GET | `/metrics/overview` | Ticket counts by status, approval rate, runs, avg latency, tokens, cost |
+| GET | `/metrics/agents` | Per-agent executions, failures, avg latency and tokens |
 
-Conventions: plural nouns, Pydantic request/response schemas (`TicketCreate`, `TicketRead`, …), consistent error envelope `{"error": {"code", "message", "details"}}`, paginated envelope `{"items", "total", "limit", "offset"}`.
+Conventions: plural nouns, Pydantic request/response schemas (`TicketCreate`, `TicketRead`, …), consistent error envelope `{"error": {"code", "message", "details"}}` for every error (validation, 404, 409, 500), paginated envelope `{"items", "total", "limit", "offset"}`. Page size defaults to `DEFAULT_PAGE_SIZE` and is capped by `MAX_PAGE_SIZE`. Interactive docs at `/docs`.
 
 ---
 
@@ -178,21 +187,23 @@ Conventions: plural nouns, Pydantic request/response schemas (`TicketCreate`, `T
 agentflow-ai/
 ├── backend/
 │   ├── app/
-│   │   ├── main.py                 # app factory, CORS, routers, exception handlers
+│   │   ├── main.py                 # app factory, lifespan (engine), CORS, routers, error handlers
 │   │   ├── core/                   # config.py, logging.py, errors.py
 │   │   ├── db/                     # base.py, session.py
-│   │   ├── models/                 # SQLAlchemy ORM models
+│   │   ├── models/                 # SQLAlchemy ORM models, enums, field limits
 │   │   ├── schemas/                # Pydantic DTOs
 │   │   ├── repositories/           # DB access only
 │   │   ├── services/               # business logic
+│   │   ├── api/deps.py             # DI: session, services, pagination, orchestrator
 │   │   ├── api/v1/routes/          # tickets, runs, responses, kb, metrics, health
 │   │   ├── llm/                    # client.py, pricing.py, tools.py
 │   │   ├── agents/                 # base.py, classifier.py, retriever.py, resolver.py, reviewer.py
 │   │   │   └── prompts/            # *.v1.md
-│   │   └── orchestrator/           # pipeline.py, state.py
-│   ├── config/                     # agents.yaml, pricing.yaml (no secrets)
-│   ├── alembic/
-│   ├── scripts/seed.py             # demo tickets + KB articles
+│   │   └── orchestrator/           # base.py (interface), factory.py, recorder.py, mock.py
+│   ├── config/                     # agents.yaml, pricing.yaml, mock_pipeline.yaml (no secrets)
+│   ├── alembic/ + alembic.ini      # async migrations; initial one creates FTS5 table + triggers
+│   ├── scripts/seed.py             # idempotent demo data loader (--reset, --with-runs)
+│   ├── scripts/seed_data/          # kb_articles.json, tickets.json
 │   ├── tests/                      # unit (agents w/ fake LLM), API, repositories
 │   ├── pyproject.toml
 │   └── Dockerfile
@@ -244,6 +255,7 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | 009 | Auth deferred | JWT now | Time budget; documented as next step |
 | 010 | LLM calls mocked in tests (`FakeLLMClient`) | Live API in CI | Deterministic, free, no secrets in CI |
 | 011 | No hard-coded values: secrets/environment settings in `.env`, tunable behavior in `config/*.yaml`, both loaded into typed pydantic-settings | Constants scattered in code | 12-factor; tune agents without code changes (§10a) |
+| 012 | Mock orchestrator behind the `Orchestrator` interface, selected by `pipeline.mode` | Build agents before the UI | Unblocks Phase 4 with realistic data; the live pipeline drops in without API or UI changes |
 
 ### Decision: LangChain / LangGraph (2026-11-27)
 
@@ -274,9 +286,11 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 
 | Source | Holds | Examples |
 |---|---|---|
-| `.env` (git-ignored; `.env.example` committed) | Secrets, environment-specific values, and the path to the YAML config | `ANTHROPIC_API_KEY`, `DATABASE_URL`, `CORS_ORIGINS`, `LOG_LEVEL`, `APP_ENV`, `AGENT_CONFIG_PATH` |
+| `.env` (git-ignored; `.env.example` committed) | Secrets, environment-specific values, API behavior, and paths to the YAML files | `ANTHROPIC_API_KEY`, `DATABASE_URL`, `DB_ECHO`, `CORS_ORIGINS`, `LOG_LEVEL`, `APP_ENV`, `DEFAULT_PAGE_SIZE`, `MAX_PAGE_SIZE`, `KB_SNIPPET_*`, `KB_MIN_TOKEN_LENGTH`, `*_CONFIG_PATH`, `SEED_DATA_DIR` |
 | `backend/config/agents.yaml` (committed) | Agent and pipeline behavior | Model per agent, `max_tokens`, `temperature`, prompt version, retry count/backoff, timeouts, max retrieval tool calls, max revisions, confidence/escalation thresholds |
 | `backend/config/pricing.yaml` | Price per 1M input/output tokens for each model | Used for cost tracking |
+| `backend/config/mock_pipeline.yaml` | Mock pipeline heuristics | Step delay, keyword rules for category/priority/sentiment, escalation rule, response template |
+| `backend/scripts/seed_data/*.json` | Demo data | KB articles, tickets |
 | `frontend/.env.local` (read only via `src/lib/config.ts`) | Frontend runtime settings | `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_RUN_POLL_INTERVAL_MS`, `NEXT_PUBLIC_DEFAULT_PAGE_SIZE` |
 
 | Mechanism | Detail |
@@ -284,7 +298,7 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | Loading | `pydantic-settings` `Settings` loads `.env` and merges the YAML; any YAML key can be overridden by env (`AGENTS__RESOLVER__MODEL=...`) |
 | Validation | App fails fast at startup on missing/invalid config |
 | Access | Injected via `Depends(get_settings)` (cached); agents receive their own `AgentConfig` slice |
-| Stays in code (by design) | Domain enums (ticket status, verdict values), DB schema, API paths. These are contracts, not configuration |
+| Stays in code (by design) | Domain enums (`models/enums.py`), field-length limits (`models/limits.py`), DB schema, API paths, HTTP status codes. These are contracts, not configuration |
 
 ---
 
@@ -293,8 +307,8 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | Phase | Deliverable | Est. |
 |---|---|---|
 | 1 | Architecture + this doc | 0.5 h ✅ |
-| 2 | Repo scaffold, tooling, CLAUDE.md, ARCHITECTURE.md, ADRs, CI, push to GitHub | 1 h |
-| 3 | DB models, Alembic, repositories, services, all CRUD endpoints, seed data, tests. **Includes a mock pipeline** that writes realistic runs/executions so Phase 4 has data | 2 h |
+| 2 | Repo scaffold, tooling, CLAUDE.md, ARCHITECTURE.md, ADRs, CI, push to GitHub | 1 h ✅ |
+| 3 | DB models, Alembic, repositories, services, all CRUD endpoints, seed data, tests. **Includes a mock pipeline** that writes realistic runs/executions so Phase 4 has data | 2 h ✅ |
 | 4 | Next.js app, shadcn/ui, generated API types, all pages wired to backend | 3 h |
 | 5 | LLM wrapper, 4 real agents, orchestrator, review loop, cost tracking, agent tests (plan presented before coding) | 3 h |
 | 6 | Polish: README with screenshots/GIF, Docker Compose, demo seed, final doc update | 1 h |
@@ -309,3 +323,4 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | 2026-11-27 | 0.2 | LangChain/LangGraph decision recorded; configuration policy (ADR-011, §10a) |
 | 2026-11-27 | 0.3 | Phase 2 scaffold: per-app `.env.example`, typed `Settings` (env + YAML), frontend `config.ts`, CI workflow |
 | 2026-11-27 | 0.4 | Frontend package manager switched to npm (`package-lock.json`); CI uses `npm ci` |
+| 2026-11-27 | 0.5 | Phase 3: DB models + Alembic (FTS5), repositories/services, all v1 endpoints, error envelope, JSON logging, mock orchestrator (ADR-012), seed data, 45 tests. Added `/responses`, `/agent-executions`, `/metrics/agents`; runs gained `mode`, `duration_ms` |

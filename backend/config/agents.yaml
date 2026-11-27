@@ -24,6 +24,8 @@ agents:
     prompt_version: v1
 
 pipeline:
+  # "mock" = deterministic pipeline, no API calls (Phase 3/4). "live" = Claude agents (Phase 5).
+  mode: mock
   max_retrieval_tool_calls: 3
   kb_search_top_k: 5
   max_revisions: 1

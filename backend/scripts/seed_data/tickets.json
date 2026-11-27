@@ -1,0 +1,72 @@
+[
+  {
+    "subject": "Charged twice for my subscription",
+    "body": "Hi, I just noticed I was charged twice for this month's subscription on my card. Can you refund the duplicate charge please?",
+    "customer_name": "Asha Mehta",
+    "customer_email": "asha.mehta@example.com",
+    "channel": "email"
+  },
+  {
+    "subject": "Can't log in - account locked",
+    "body": "I tried my password a few times and now my account is locked. I need to get in urgently for a client meeting.",
+    "customer_name": "Rahul Verma",
+    "customer_email": "rahul.verma@example.com",
+    "channel": "chat"
+  },
+  {
+    "subject": "Package marked delivered but not received",
+    "body": "Tracking says my order was delivered yesterday but there is no package at my door. Order #48213.",
+    "customer_name": "Emily Clarke",
+    "customer_email": "emily.clarke@example.com",
+    "channel": "web"
+  },
+  {
+    "subject": "Salesforce integration sync error",
+    "body": "Our Salesforce integration shows a sync error since this morning. Contacts are not updating. Error code 401.",
+    "customer_name": "Daniel Kim",
+    "customer_email": "daniel.kim@example.com",
+    "channel": "email"
+  },
+  {
+    "subject": "Outage - dashboard down for everyone in our company",
+    "body": "This is unacceptable. The app has been down for everyone in our company for two hours and we are losing money. Fix this now or I'm talking to our lawyer.",
+    "customer_name": "Maria Gonzalez",
+    "customer_email": "maria.gonzalez@example.com",
+    "channel": "phone"
+  },
+  {
+    "subject": "How do I export all our data to CSV?",
+    "body": "We're preparing a quarterly report. How to export everything from our workspace into CSV files?",
+    "customer_name": "Liam O'Brien",
+    "customer_email": "liam.obrien@example.com",
+    "channel": "web"
+  },
+  {
+    "subject": "Want to cancel my plan",
+    "body": "I'd like to cancel my subscription at the end of this billing period. What happens to my data?",
+    "customer_name": "Sofia Rossi",
+    "customer_email": "sofia.rossi@example.com",
+    "channel": "email"
+  },
+  {
+    "subject": "Password reset email never arrives",
+    "body": "I've requested a password reset three times and still not received any email. Frustrated.",
+    "customer_name": "Arjun Nair",
+    "customer_email": "arjun.nair@example.com",
+    "channel": "chat"
+  },
+  {
+    "subject": "Partnership proposal",
+    "body": "Hello, we run a podcast for small business owners and would love to discuss a sponsorship partnership.",
+    "customer_name": "Hannah Lee",
+    "customer_email": "hannah.lee@example.com",
+    "channel": "email"
+  },
+  {
+    "subject": "App is really slow today",
+    "body": "Pages take 20+ seconds to load since this morning. Is something broken on your side? Thanks for checking.",
+    "customer_name": "Omar Haddad",
+    "customer_email": "omar.haddad@example.com",
+    "channel": "web"
+  }
+]

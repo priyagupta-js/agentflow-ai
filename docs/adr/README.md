@@ -5,4 +5,4 @@ Add a new file here (copy `0000-template.md`) whenever a decision is made or rev
 
 | ADR | Title | Status |
 |---|---|---|
-| 001–011 | Initial decisions (see ARCHITECTURE.md §9) | Accepted |
+| 001–012 | See ARCHITECTURE.md §9 | Accepted |

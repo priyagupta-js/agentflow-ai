@@ -1,13 +1,31 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.v1.router import api_router
 from app.core.config import get_settings
+from app.core.errors import register_exception_handlers
+from app.core.logging import configure_logging
+from app.db.session import create_engine, create_sessionmaker
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    settings = get_settings()
+    engine = create_engine(settings)
+    app.state.engine = engine
+    app.state.sessionmaker = create_sessionmaker(engine)
+    yield
+    await engine.dispose()
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    configure_logging(settings.log_level)
 
-    app = FastAPI(title=settings.app_name, version=settings.app_version)
+    app = FastAPI(title=settings.app_name, version=settings.app_version, lifespan=lifespan)
 
     app.add_middleware(
         CORSMiddleware,
@@ -16,12 +34,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-
-    # Phase 3 moves this into app/api/v1/routes/health.py with a DB check.
-    @app.get(f"{settings.api_v1_prefix}/health", tags=["health"])
-    async def health() -> dict[str, str]:
-        return {"status": "ok", "env": settings.app_env, "version": settings.app_version}
-
+    register_exception_handlers(app)
+    app.include_router(api_router, prefix=settings.api_v1_prefix)
     return app
 
 

@@ -1,0 +1,62 @@
+# Behavior of the mock pipeline (pipeline.mode = mock).
+# Produces realistic runs/executions without calling the Claude API, so the
+# frontend can be built and tested before the real agents exist.
+
+mock_pipeline:
+  step_delay_seconds: 0.8        # simulated latency per agent step
+  chars_per_token: 4             # rough token estimate for fake usage numbers
+  default_category: other
+  default_priority: medium
+  default_urgency: medium
+  default_sentiment: neutral
+  base_confidence: 0.55          # confidence with no KB match
+  confidence_per_article: 0.1    # added per KB article found
+  max_confidence: 0.95
+
+  # First matching rule wins. Keywords are matched case-insensitively against subject + body.
+  category_rules:
+    - category: billing
+      keywords: [refund, charge, charged, invoice, billing, payment, subscription, price]
+    - category: account
+      keywords: [password, login, log in, sign in, 2fa, account, locked, email change]
+    - category: shipping
+      keywords: [delivery, shipping, shipped, tracking, package, order status, courier]
+    - category: technical
+      keywords: [error, bug, crash, not working, broken, api, integration, sync, slow]
+    - category: product
+      keywords: [feature, how do i, how to, export, import, plan, upgrade]
+
+  priority_rules:
+    - priority: critical
+      keywords: [outage, down for everyone, data loss, security breach, all users]
+    - priority: high
+      keywords: [urgent, asap, immediately, cannot access, blocked, production]
+    - priority: low
+      keywords: [question, wondering, curious, suggestion, feedback]
+
+  sentiment_rules:
+    - sentiment: very_negative
+      keywords: [unacceptable, furious, terrible, worst, lawyer]
+    - sentiment: negative
+      keywords: [frustrated, disappointed, annoyed, again, still not, angry]
+    - sentiment: positive
+      keywords: [thanks, thank you, love, great, appreciate]
+
+  # Used when the classifier result is critical + very_negative (ARCHITECTURE §4 routing rules).
+  escalate_on:
+    priority: critical
+    sentiment: very_negative
+
+  response_template: |
+    Hi {customer_name},
+
+    Thanks for reaching out about "{subject}". Here is what should help:
+
+    {steps}
+
+    If this doesn't resolve it, reply to this message and we'll take it from there.
+
+    Best regards,
+    Support Team
+  no_articles_step: "Our team is looking into this and will follow up shortly."
+  step_template: "{index}. {title}: {snippet}"

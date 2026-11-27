@@ -1,0 +1,62 @@
+[
+  {
+    "title": "How to request a refund",
+    "category": "billing",
+    "tags": ["refund", "billing", "payment"],
+    "content": "Refunds can be requested within 30 days of a charge. Go to Settings > Billing > Invoices, select the invoice and click Request refund. Approved refunds are returned to the original payment method within 5-7 business days. Annual plans are refunded pro rata for unused full months."
+  },
+  {
+    "title": "Duplicate or unexpected charges",
+    "category": "billing",
+    "tags": ["charge", "duplicate", "invoice"],
+    "content": "A duplicate charge usually appears when a card payment is retried after a temporary bank decline. The pending authorization drops off automatically within 3-5 business days. If both charges have settled, open Billing > Invoices, note both invoice numbers and request a refund for the duplicate. We refund duplicate charges in full."
+  },
+  {
+    "title": "Changing or cancelling your subscription",
+    "category": "billing",
+    "tags": ["subscription", "cancel", "plan", "downgrade"],
+    "content": "You can upgrade, downgrade or cancel at any time from Settings > Billing > Plan. Upgrades apply immediately and are prorated. Downgrades and cancellations take effect at the end of the current billing period, and your data stays available in read-only mode for 90 days after cancellation."
+  },
+  {
+    "title": "Resetting your password",
+    "category": "account",
+    "tags": ["password", "reset", "login"],
+    "content": "Click Forgot password on the sign-in page and enter your account email. The reset link is valid for 60 minutes. If the email doesn't arrive, check your spam folder and confirm the address is correct. Single sign-on (SSO) users must reset their password through their identity provider."
+  },
+  {
+    "title": "Account locked after failed sign-in attempts",
+    "category": "account",
+    "tags": ["locked", "login", "security", "2fa"],
+    "content": "After 5 failed sign-in attempts your account is locked for 15 minutes to protect it. Wait 15 minutes, then reset your password. If you lost access to your two-factor authentication (2FA) device, use one of your backup codes or ask a workspace admin to reset 2FA from Admin > Members."
+  },
+  {
+    "title": "Tracking your order",
+    "category": "shipping",
+    "tags": ["tracking", "delivery", "order"],
+    "content": "A tracking number is emailed as soon as your order ships, usually within 1 business day. You can also find it under Orders > Order details. Tracking updates can take up to 24 hours to appear on the courier's website after the label is created."
+  },
+  {
+    "title": "Late or missing deliveries",
+    "category": "shipping",
+    "tags": ["delivery", "late", "missing", "package"],
+    "content": "If tracking shows delivered but you don't have the package, check with neighbours and your building's mailroom, then wait 24 hours as couriers sometimes mark parcels delivered early. If it still hasn't arrived, contact us with your order number and we'll open a courier investigation and send a replacement or refund."
+  },
+  {
+    "title": "Fixing sync errors in the integrations dashboard",
+    "category": "technical",
+    "tags": ["sync", "integration", "error", "api"],
+    "content": "Sync errors are usually caused by an expired connection token. Go to Integrations, find the integration with the warning icon and click Reconnect. If the error persists, check the error code: 401 means re-authenticate, 429 means you hit the provider's rate limit and sync will resume automatically, 5xx means the provider is having issues."
+  },
+  {
+    "title": "App is slow or not loading",
+    "category": "technical",
+    "tags": ["slow", "performance", "not working", "crash"],
+    "content": "First check status.example.com for ongoing incidents. Then clear your browser cache, disable browser extensions and try an incognito window. On the desktop app, update to the latest version. If the problem continues, send us your browser version and a screenshot of the browser console."
+  },
+  {
+    "title": "Exporting your data",
+    "category": "product",
+    "tags": ["export", "csv", "data"],
+    "content": "Admins can export all workspace data from Settings > Data > Export. Choose CSV for spreadsheets or JSON for a full-fidelity backup. Large exports are prepared in the background and a download link is emailed when ready; links expire after 7 days."
+  }
+]
