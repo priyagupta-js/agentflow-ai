@@ -1,0 +1,32 @@
+# Agent & pipeline behavior. Tunable without code changes.
+# Any value can be overridden from the environment, e.g. AGENTS__CLASSIFIER__MODEL=...
+
+agents:
+  classifier:
+    model: claude-haiku-5-5
+    max_tokens: 1024
+    temperature: 0.0
+    prompt_version: v1
+  retriever:
+    model: claude-haiku-5-5
+    max_tokens: 1024
+    temperature: 0.0
+    prompt_version: v1
+  resolver:
+    model: claude-sonnet-5-5
+    max_tokens: 2048
+    temperature: 0.3
+    prompt_version: v1
+  reviewer:
+    model: claude-sonnet-5-5
+    max_tokens: 1024
+    temperature: 0.0
+    prompt_version: v1
+
+pipeline:
+  max_retrieval_tool_calls: 3
+  kb_search_top_k: 5
+  max_revisions: 1
+  min_confidence: 0.6
+  llm_max_retries: 3
+  llm_timeout_seconds: 60
