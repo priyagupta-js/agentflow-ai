@@ -4,7 +4,7 @@
 
 | Field | Value |
 |---|---|
-| Status | Phase 3 complete (backend API + mock pipeline) |
+| Status | Phase 4 complete (frontend wired to backend, mock pipeline) |
 | Build window | 1 day (~11 focused hours) |
 | Target roles | AI Agent Engineer · AI Application Developer · Full-Stack AI Developer · Python Backend (AI) |
 
@@ -29,9 +29,11 @@ Support teams spend most of their time triaging tickets, searching docs and draf
 | Layer | Choice | Change vs. original | Why |
 |---|---|---|---|
 | Frontend framework | Next.js (App Router) + **TypeScript** | TS added | Type safety; expected in industry roles |
-| Styling / UI | Tailwind CSS + **shadcn/ui** | shadcn added | Accessible, production-grade components fast |
+| Styling / UI | Tailwind CSS v4 + **shadcn/ui** (Base UI "nova" style) + lucide icons + Geist font | shadcn added | Accessible, production-grade components fast |
+| Forms | react-hook-form + zod | Added | Typed validation mirroring backend limits |
+| Toasts | sonner | Added | Non-blocking feedback for every mutation |
 | Server state | **TanStack Query** | Added | Caching, polling of running pipelines, mutations |
-| API contract | **OpenAPI → `openapi-typescript`** | Added | FE types generated from BE schema; no drift |
+| API contract | **OpenAPI → `openapi-typescript` + `openapi-fetch`** | Added | Fully typed client generated from the backend schema (`npm run gen:api`); no drift |
 | Backend | Python 3.12 + FastAPI | — | Async, OpenAPI out of the box |
 | Validation | Pydantic v2 + pydantic-settings | settings added | Typed config from `.env` |
 | ORM | SQLAlchemy 2.0 (async, typed `Mapped[]`) | async specified | Modern idiom |
@@ -41,7 +43,7 @@ Support teams spend most of their time triaging tickets, searching docs and draf
 | Orchestration | **Custom async pipeline** (no LangChain/LangGraph) | Decided | Transparent, testable, strong interview story |
 | Background work | FastAPI `BackgroundTasks` | Added | Pipeline runs off the request path; upgrade path ARQ/Celery |
 | Py tooling | **uv**, **Ruff** (lint+format), **pytest** + pytest-asyncio | Added | Fast, modern standard |
-| FE tooling | npm, ESLint | Added | Standard; npm chosen over pnpm (2026-11-27), one less tool |
+| FE tooling | npm, ESLint (+ TanStack Query rules), `tsc` typecheck | Added | Standard; npm chosen over pnpm (2026-11-27), one less tool |
 | CI | **GitHub Actions** (lint + test, BE & FE) | Added | Green checks on the repo |
 | Containers | Docker Compose | Added (stretch) | One-command run for reviewers |
 
@@ -208,9 +210,13 @@ agentflow-ai/
 │   ├── pyproject.toml
 │   └── Dockerfile
 ├── frontend/
-│   ├── src/app/                    # /, /tickets, /tickets/new, /tickets/[id], /approvals, /kb, /agents
-│   ├── src/components/             # ui/ (shadcn), tickets/, agents/, layout/
-│   ├── src/lib/                    # api client, generated types, query hooks, utils
+│   ├── src/app/                    # /, /tickets, /tickets/new, /tickets/[id], /approvals, /kb, /agents, error, not-found
+│   ├── src/components/ui/          # shadcn (Base UI nova) primitives
+│   ├── src/components/shared/      # badges, icon-button, relative-time, states, confirm-dialog, json-block…
+│   ├── src/components/{layout,tickets,kb}/  # sidebar, mobile nav, ticket detail, timeline, response panel, KB
+│   ├── src/lib/api/                # schema.d.ts (generated), client.ts, hooks.ts, types.ts
+│   ├── src/lib/                    # config.ts, labels.ts (tones), format.ts, limits.ts
+│   ├── openapi.json                # exported backend schema (npm run gen:api)
 │   └── package.json
 ├── docs/
 │   ├── ARCHITECTURE.md             # this file
@@ -224,19 +230,35 @@ agentflow-ai/
 
 ---
 
-## 8. Frontend Pages
+## 8. Frontend
+
+### Pages
 
 | Route | Content |
 |---|---|
-| `/` Dashboard | KPI cards (open, pending approval, escalated, approval rate, avg pipeline latency, cost), recent activity |
-| `/tickets` | Data table with filters, status/priority badges, search |
-| `/tickets/new` | Form (react-hook-form + zod) |
-| `/tickets/[id]` | Ticket, classification chips, **agent timeline** (each step: status, latency, tokens, expandable I/O), draft with citations, approve/edit/reject |
-| `/approvals` | Queue of `pending_approval` drafts |
-| `/kb` | Article CRUD + search |
-| `/agents` | Recent executions across runs, per-agent avg latency/tokens/failure rate |
+| `/` Dashboard | 6 KPI cards (total, ready for review, escalated, approval rate, avg pipeline time, tokens/cost), status distribution bar (each status links to the filtered list), agent performance, recent tickets, live agent activity |
+| `/tickets` | Table with search (debounced) + status/priority/category filters **stored in the URL**, pagination, row → detail; auto-refreshes while any ticket is processing |
+| `/tickets/new` | react-hook-form + zod form, live character counter, "Run the AI pipeline after creating" (on by default) |
+| `/tickets/[id]` | Breadcrumb + copyable ID, classification badges, customer message, **AI draft panel** (confidence meter, QA score pips, issues callout, cited sources → KB, pencil-to-edit with Ctrl+Enter/Esc, original-vs-edited toggle, approve / reject-with-reason, version switcher, reviewer audit line), **live agent timeline** (polls while running; per-step latency, tokens, model, expandable input/output JSON), run history, delete with confirmation |
+| `/approvals` | Pending / Approved / Rejected tabs with counts, one-click approve, reject with required reason |
+| `/kb` | BM25 search with highlighted snippets + relevance score, category filter, article cards, view/edit/create dialog, delete with confirmation, deep link `/kb?article=<id>` (used by cited sources) |
+| `/agents` | Per-agent stat cards (executions, avg latency, avg tokens, failure rate) and a paginated execution log filterable by agent with an input/output inspector |
 
-Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {queued, running}` (SSE is a stretch goal).
+### Design system (dark theme)
+
+| Aspect | Decision |
+|---|---|
+| Palette | Zinc neutral surfaces + **indigo** brand accent (tokens in `globals.css`, `.dark` forced on `<html>`) |
+| Semantic tones | One mapping for every status (`lib/labels.ts`): green = done/good, amber = needs attention, orange = escalated, red = failed/critical, indigo = in progress, sky = new/info, zinc = inactive |
+| Badges | Tinted background + inset ring + optional status dot; in-progress states pulse |
+| Actions | Icon-only buttons always have a tooltip + `aria-label` (pencil = edit, trash = delete, copy, history, expand). Primary action is the only filled button per area |
+| Feedback | Skeleton loaders, empty states with a next step, error states with retry, toasts for every mutation, confirm dialog only for irreversible deletes |
+| Detail | Relative times with exact timestamp on hover, tabular numbers, copy buttons for IDs/emails/replies/JSON, keyboard shortcuts in the editor, responsive (mobile top bar replaces the sidebar) |
+| Reviewer identity | No auth yet (ADR-009): reviewer name is editable in the sidebar (pencil) and kept in localStorage; sent as `reviewed_by` |
+
+### Data layer
+
+`lib/api/client.ts` (typed `openapi-fetch` client, `ApiError` from the error envelope) → `lib/api/hooks.ts` (TanStack Query hooks + central query-key factory). Runs poll at `NEXT_PUBLIC_RUN_POLL_INTERVAL_MS` while queued/running; when a run finishes, the ticket, drafts and metrics queries are invalidated. Client errors (4xx) are not retried.
 
 ---
 
@@ -256,6 +278,8 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | 010 | LLM calls mocked in tests (`FakeLLMClient`) | Live API in CI | Deterministic, free, no secrets in CI |
 | 011 | No hard-coded values: secrets/environment settings in `.env`, tunable behavior in `config/*.yaml`, both loaded into typed pydantic-settings | Constants scattered in code | 12-factor; tune agents without code changes (§10a) |
 | 012 | Mock orchestrator behind the `Orchestrator` interface, selected by `pipeline.mode` | Build agents before the UI | Unblocks Phase 4 with realistic data; the live pipeline drops in without API or UI changes |
+| 013 | shadcn/ui on Base UI ("nova"), forced dark theme, semantic tone map | Radix-based shadcn, MUI, light+dark toggle | Matches the installed shadcn config; one consistent visual language; dark is the product's identity |
+| 014 | Typed client generated from OpenAPI (`openapi-fetch`) wrapped in TanStack Query hooks | Hand-written fetch + types, axios | Compile-time errors when the API changes; caching, polling and invalidation in one place |
 
 ### Decision: LangChain / LangGraph (2026-11-27)
 
@@ -291,7 +315,7 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | `backend/config/pricing.yaml` | Price per 1M input/output tokens for each model | Used for cost tracking |
 | `backend/config/mock_pipeline.yaml` | Mock pipeline heuristics | Step delay, keyword rules for category/priority/sentiment, escalation rule, response template |
 | `backend/scripts/seed_data/*.json` | Demo data | KB articles, tickets |
-| `frontend/.env.local` (read only via `src/lib/config.ts`) | Frontend runtime settings | `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_RUN_POLL_INTERVAL_MS`, `NEXT_PUBLIC_DEFAULT_PAGE_SIZE` |
+| `frontend/.env.local` (read only via `src/lib/config.ts`) | Frontend runtime settings | `NEXT_PUBLIC_API_URL` (backend origin), poll intervals (run/metrics/health), page size, search debounce, recent-activity limit, KB highlight markers, default reviewer name |
 
 | Mechanism | Detail |
 |---|---|
@@ -309,7 +333,7 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | 1 | Architecture + this doc | 0.5 h ✅ |
 | 2 | Repo scaffold, tooling, CLAUDE.md, ARCHITECTURE.md, ADRs, CI, push to GitHub | 1 h ✅ |
 | 3 | DB models, Alembic, repositories, services, all CRUD endpoints, seed data, tests. **Includes a mock pipeline** that writes realistic runs/executions so Phase 4 has data | 2 h ✅ |
-| 4 | Next.js app, shadcn/ui, generated API types, all pages wired to backend | 3 h |
+| 4 | Next.js app, shadcn/ui, generated API types, all pages wired to backend | 3 h ✅ |
 | 5 | LLM wrapper, 4 real agents, orchestrator, review loop, cost tracking, agent tests (plan presented before coding) | 3 h |
 | 6 | Polish: README with screenshots/GIF, Docker Compose, demo seed, final doc update | 1 h |
 
@@ -324,3 +348,4 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | 2026-11-27 | 0.3 | Phase 2 scaffold: per-app `.env.example`, typed `Settings` (env + YAML), frontend `config.ts`, CI workflow |
 | 2026-11-27 | 0.4 | Frontend package manager switched to npm (`package-lock.json`); CI uses `npm ci` |
 | 2026-11-27 | 0.5 | Phase 3: DB models + Alembic (FTS5), repositories/services, all v1 endpoints, error envelope, JSON logging, mock orchestrator (ADR-012), seed data, 45 tests. Added `/responses`, `/agent-executions`, `/metrics/agents`; runs gained `mode`, `duration_ms` |
+| 2026-11-27 | 0.6 | Phase 4: dark-theme Next.js UI (7 pages), typed OpenAPI client + TanStack Query hooks, live pipeline timeline, HITL review panel, KB search UI, design system (§8), ADR-013/014. Frontend env renamed `NEXT_PUBLIC_API_BASE_URL` → `NEXT_PUBLIC_API_URL` (origin); added `scripts/export_openapi.py` |

@@ -7,7 +7,7 @@
 ## Tech stack
 | Layer | Stack |
 |---|---|
-| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui, TanStack Query |
+| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, shadcn/ui (Base UI), TanStack Query, openapi-fetch, react-hook-form + zod |
 | Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2.0 (async), Alembic |
 | AI | Anthropic Claude API: tool use, structured outputs, multi-agent orchestration |
 | Data | SQLite + FTS5 full-text search |
@@ -37,5 +37,5 @@ npm run dev                 # http://localhost:3000
 - [x] Phase 1: Architecture
 - [x] Phase 2: Scaffold
 - [x] Phase 3: Backend API (mock pipeline)
-- [ ] Phase 4: Frontend
+- [x] Phase 4: Frontend (dark theme, live pipeline timeline, review queue)
 - [ ] Phase 5: AI agents

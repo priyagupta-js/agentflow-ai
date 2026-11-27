@@ -20,7 +20,10 @@ AgentFlow AI: a multi-agent customer-support platform. Claude-powered agents (cl
 | `backend/alembic/versions/` | Migrations (the initial one also creates the FTS5 table + triggers) |
 | `backend/scripts/` | `seed.py` + `seed_data/*.json` |
 | `backend/tests/` | `conftest.py` gives each test a fresh migrated SQLite DB via `make_client` |
-| `frontend/src/` | Next.js App Router, TypeScript, Tailwind, shadcn/ui, TanStack Query |
+| `frontend/src/components/ui/` | shadcn primitives (Base UI "nova"). Add more with `npx shadcn@latest add <name>` |
+| `frontend/src/components/shared/` | App-wide building blocks: badges, `IconButton`, `RelativeTime`, states, dialogs |
+| `frontend/src/lib/api/` | `schema.d.ts` (generated, never edit), `client.ts`, `hooks.ts` (all data access), `types.ts` |
+| `frontend/src/lib/labels.ts` | Labels + semantic color tones for every enum |
 
 ## Commands
 ```bash
@@ -35,8 +38,9 @@ uv run alembic revision --autogenerate -m "<change>"  # after changing models
 
 # frontend (run from frontend/)
 npm ci
-npm run dev
-npm run lint && npm run build
+npm run dev                                         # http://localhost:3000
+npm run lint && npm run typecheck && npm run build
+npm run gen:api                                     # after any backend API change
 ```
 
 ## Rules
@@ -50,6 +54,13 @@ npm run lint && npm run build
 8. Errors: raise `NotFoundError` / `ConflictError` / `InvalidRequestError` from `app.core.errors`; never return ad-hoc error JSON.
 9. Repositories never commit; services own the transaction.
 10. Field-length limits live in `app/models/limits.py`, enums in `app/models/enums.py`. Use them in both models and schemas.
+
+### Frontend rules
+11. Data access only through hooks in `lib/api/hooks.ts`; never call `fetch` in components. After an API change run `npm run gen:api` and commit `openapi.json` + `schema.d.ts`.
+12. Colors for statuses/priorities/sentiment come from `lib/labels.ts` tones; don't hand-pick colors per component.
+13. Icon-only actions use `IconButton` (tooltip + aria-label). Edit = `Pencil`, delete = `Trash2`, approve = `Check`, reject = `X`, run = `Play`/`RotateCw`.
+14. Every async view has loading (skeleton), empty and error (retry) states; every mutation shows a toast. Destructive actions use `ConfirmDialog`.
+15. Keep `lib/limits.ts` in sync with `backend/app/models/limits.py`.
 
 ## Keep docs current
 When a change affects endpoints, models, agents, config or architecture:
