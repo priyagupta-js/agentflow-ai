@@ -41,7 +41,7 @@ Support teams spend most of their time triaging tickets, searching docs and draf
 | Orchestration | **Custom async pipeline** (no LangChain/LangGraph) | Decided | Transparent, testable, strong interview story |
 | Background work | FastAPI `BackgroundTasks` | Added | Pipeline runs off the request path; upgrade path ARQ/Celery |
 | Py tooling | **uv**, **Ruff** (lint+format), **pytest** + pytest-asyncio | Added | Fast, modern standard |
-| FE tooling | pnpm, ESLint, Prettier | Added | Standard |
+| FE tooling | npm, ESLint | Added | Standard; npm chosen over pnpm (2026-11-27), one less tool |
 | CI | **GitHub Actions** (lint + test, BE & FE) | Added | Green checks on the repo |
 | Containers | Docker Compose | Added (stretch) | One-command run for reviewers |
 
@@ -308,3 +308,4 @@ Live progress: TanStack Query polls `/runs/{id}` every 1.5 s while `status ∈ {
 | 2026-11-27 | 0.1 | Initial architecture (Phase 1) |
 | 2026-11-27 | 0.2 | LangChain/LangGraph decision recorded; configuration policy (ADR-011, §10a) |
 | 2026-11-27 | 0.3 | Phase 2 scaffold: per-app `.env.example`, typed `Settings` (env + YAML), frontend `config.ts`, CI workflow |
+| 2026-11-27 | 0.4 | Frontend package manager switched to npm (`package-lock.json`); CI uses `npm ci` |
