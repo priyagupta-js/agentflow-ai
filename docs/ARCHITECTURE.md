@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Version | 2.0 — rebuilt from scratch for learning |
-| Status | Phase 3 complete (database, APIs, NVIDIA client) |
+| Status | Phase 4 complete (customer portal + support dashboard wired to the API) |
 | Time box | 2 days |
 | Goal | Learn AI agents, multi-agent pipelines, embeddings, vector DB and RAG, and ship a resume-ready project |
 
@@ -225,16 +225,25 @@ Errors return `{"detail": ...}`: 404 not found, 409 not allowed in the current s
 
 ---
 
-## 9. Frontend Pages (draft)
+## 9. Frontend Pages (built in Phase 4)
+
+Dark theme only (zinc surfaces, indigo accent). Status colours mean the same everywhere: sky = new, indigo = processing, amber = needs review, orange = escalated, green = sent, red = rejected/failed (`src/lib/labels.js`).
 
 | Route | Role | Content |
 |---|---|---|
-| `/support` | Customer | Contact form (name, email, subject, message) |
-| `/support/tickets/[id]` | Customer | Status of their request; the reply once sent |
-| `/dashboard` | Support | KPIs (open, needs review, escalated, sent) + recent tickets |
-| `/dashboard/tickets` | Support | Table with status/category/priority filters |
-| `/dashboard/tickets/[id]` | Support | Ticket, live agent timeline, draft reply (pencil to edit), Approve & send / Reject |
-| `/dashboard/kb` | Support | Help articles + "test search" box showing similarity scores |
+| `/` | Both | Entry page: Contact support / Open dashboard |
+| `/support` | Customer | Contact form with inline validation and character counters; redirects to the status page |
+| `/support/tickets/[id]` | Customer | Received → In review → Replied steps, the sent reply, copyable private link |
+| `/dashboard` | Support | KPI cards (new, needs review, sent, rejected; each links to the filtered list) + recent tickets |
+| `/dashboard/tickets` | Support | Table with status/category/priority filters and pagination, all kept in the URL |
+| `/dashboard/tickets/[id]` | Support | Customer message, draft reply (pencil to edit), Approve & send / Reject with reason, reply history, details, AI pipeline placeholder (Phase 5) |
+| `/dashboard/kb` | Support | Article cards, category filter + quick title/tag filter, create/edit dialog, delete confirm |
+
+How it works:
+- All requests go through `src/lib/api.js` (timeout, readable 404/409/422 messages). Pages load data with `useApi()` (`src/hooks/use-api.js`): loading skeleton, error with retry, refetch after actions.
+- No login in v2: the reviewer name (`reviewed_by`) is set with the pencil in the sidebar and stored in localStorage (`useReviewer()`), default from `NEXT_PUBLIC_DEFAULT_REVIEWER_NAME`.
+- Layout: fixed sidebar + scrolling content on desktop, top bar + menu on mobile; tables hide secondary columns on small screens instead of overflowing.
+- Live agent timeline + polling (`NEXT_PUBLIC_POLL_INTERVAL_MS`) and the KB "test search" box arrive with the pipeline in Phase 5.
 
 ---
 
@@ -263,8 +272,9 @@ agentflow-ai/
 ├── frontend/
 │   ├── src/app/support/...    # customer portal
 │   ├── src/app/dashboard/...  # support dashboard
-│   ├── src/components/        # shadcn ui + app components
-│   ├── src/lib/               # api.js, config.js
+│   ├── src/components/        # ui/ (shadcn), shared/, dashboard/, providers.jsx
+│   ├── src/hooks/             # use-api.js, use-reviewer.js
+│   ├── src/lib/               # api.js, config.js, labels.js, format.js, limits.js
 │   └── .env.example
 ├── docs/ARCHITECTURE.md
 ├── CLAUDE.md
@@ -279,7 +289,7 @@ No hard-coded values. Everything that could change lives in `.env` (committed as
 
 | Examples (backend) | Examples (frontend) |
 |---|---|
-| `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `CHAT_MODEL`, `CHAT_ENABLE_THINKING`, `EMBEDDING_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_ECHO`, `DEFAULT_PAGE_SIZE`, `MAX_PAGE_SIZE`, `SEED_DATA_DIR`, `CORS_ORIGINS` (+ `CHROMA_PATH`, `RETRIEVAL_TOP_K` in Phase 5) | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_API_TIMEOUT_MS`, `NEXT_PUBLIC_POLL_INTERVAL_MS` |
+| `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `CHAT_MODEL`, `CHAT_ENABLE_THINKING`, `EMBEDDING_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_ECHO`, `DEFAULT_PAGE_SIZE`, `MAX_PAGE_SIZE`, `SEED_DATA_DIR`, `CORS_ORIGINS` (+ `CHROMA_PATH`, `RETRIEVAL_TOP_K` in Phase 5) | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_API_TIMEOUT_MS`, `NEXT_PUBLIC_PAGE_SIZE`, `NEXT_PUBLIC_RECENT_TICKETS`, `NEXT_PUBLIC_DEFAULT_REVIEWER_NAME` (+ `NEXT_PUBLIC_POLL_INTERVAL_MS` in Phase 5) |
 
 ---
 
@@ -291,7 +301,7 @@ No hard-coded values. Everything that could change lives in `.env` (committed as
 | 1 | Project definition, architecture, CLAUDE.md, this doc | ✅ Done |
 | 2 | Initial files: Next.js (JS) + FastAPI skeletons, `.env.example`, health check end to end ✅ | Project structure, env config, how frontend talks to backend |
 | 3 | Backend: SQLite models, ticket/reply/KB APIs, NVIDIA client test call ✅ | REST design, SQLAlchemy, Pydantic, calling an LLM API |
-| 4 | Frontend: customer portal + dashboard wired to backend | Next.js routing, fetching data, forms, polling |
+| 4 | Frontend: customer portal + dashboard wired to backend ✅ | Next.js routing, fetching data, forms, polling |
 | 5 | **Discuss first**: RAG concepts, workflow, then build Chroma + 4 agents + orchestrator | Embeddings, vector search, RAG, multi-agent orchestration |
 | Later | LangChain / LangGraph version, compare with custom code; graph DB experiment; auth | Frameworks vs plain code |
 
@@ -307,3 +317,4 @@ No hard-coded values. Everything that could change lives in `.env` (committed as
 | 2026-12-16 | Fix: API requests time out after `NEXT_PUBLIC_API_TIMEOUT_MS` (a paused backend made fetch hang forever) and log failures to the console; fixed shadcn's self-referencing `--font-sans` so Geist loads |
 | 2026-12-16 | Phase 3: SQLAlchemy models (tickets, replies, kb_articles), services with reply lifecycle rules, ticket/reply/KB endpoints, 404/409 error handlers, pagination from settings, UTC timestamps, NVIDIA client (`chat`, `embed`), `scripts/test_llm.py`, seed data (12 articles, 6 tickets). Manual reply endpoint added so the human flow works before the AI does |
 | 2026-12-16 | Models: chat → `nemotron-3.5-super-vl-120b-a12b` (reasoning off by default via `CHAT_ENABLE_THINKING`), embeddings → `nemotron-3.5-embed-1b` (`nv-embedqa-e5-v5` was retired, 410). `chat()` returns reasoning separately; `test_llm` explains empty answers and retired models |
+| 2026-12-16 | Phase 4: dark UI (zinc + indigo), customer portal (form, status page), dashboard (overview KPIs, tickets table with URL filters + pagination, ticket review: write → edit → send/reject, history; knowledge base CRUD). `useApi`/`useReviewer` hooks, status label/colour map, new env vars for page size, recent tickets and default reviewer. API failures now `console.warn` |

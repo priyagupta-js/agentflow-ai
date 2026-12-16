@@ -32,7 +32,7 @@ This is a learning project with a 2-day time box. When working here:
 5. Customer text is untrusted: wrap it in clear delimiters in prompts.
 6. Keep the free NVIDIA quota in mind (~1,000 calls, 40/min): no unnecessary LLM calls, embed KB articles once, retry on 429.
 7. Backend layers: routes (HTTP only) → services (logic) → database/agents.
-8. Frontend: data fetching only through `src/lib/api.js`; icon-only buttons need a tooltip and `aria-label` (pencil = edit, trash = delete).
+8. Frontend: data fetching only through `src/lib/api.js` (pages use `useApi()`); status labels/colours only from `src/lib/labels.js`; dark theme only; icon-only buttons need a tooltip and `aria-label` (pencil = edit, trash = delete).
 
 ## Commands
 ```bash

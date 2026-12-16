@@ -13,12 +13,12 @@ uv sync && uv run python -m scripts.seed && uv run uvicorn app.main:app --reload
 # frontend (new terminal)
 cd frontend && cp .env.example .env.local && npm install && npm run dev
 ```
-Open http://localhost:3000 — it should say **API connected**.
+Open http://localhost:3000 — customer portal at `/support`, support dashboard at `/dashboard`.
 
 ## Progress
 - [x] Phase 0 — reset
 - [x] Phase 1 — architecture
 - [x] Phase 2 — skeletons + health check
 - [x] Phase 3 — backend (database, APIs, NVIDIA client)
-- [ ] Phase 4 — frontend
+- [x] Phase 4 — frontend (customer portal + support dashboard)
 - [ ] Phase 5 — RAG + agents

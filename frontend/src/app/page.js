@@ -1,88 +1,71 @@
-"use client"; // runs in the browser, so it can call the API and use state
+import { ArrowRight, Bot, LayoutDashboard, LifeBuoy, ShieldCheck, Sparkles } from "lucide-react";
+import Link from "next/link";
 
-import { CheckCircle2, RotateCw, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
-
+import { Logo } from "@/components/dashboard/logo";
 import { Button } from "@/components/ui/button";
-import { getHealth } from "@/lib/api";
-import { config } from "@/lib/config";
 
-const LOADING = { status: "loading", data: null, error: null };
+const STEPS = [
+  { icon: Sparkles, title: "Classify", text: "Category, priority and sentiment for every new ticket." },
+  { icon: Bot, title: "Draft", text: "Agents search the help center and write a grounded reply." },
+  { icon: ShieldCheck, title: "Approve", text: "A support agent reviews, edits and sends. Nothing goes out unchecked." },
+];
 
-/** Calls the backend and turns the result (or error) into page state. */
-async function loadHealth() {
-  try {
-    const data = await getHealth();
-    return { status: "ok", data, error: null };
-  } catch (error) {
-    return { status: "error", data: null, error: error.message };
-  }
-}
-
-/**
- * Phase 2 page: proves the frontend can reach the backend.
- * Replaced by the real home page in Phase 4.
- */
+/** Entry page: pick a side — customer portal or support dashboard. */
 export default function Home() {
-  // status: "loading" | "ok" | "error"
-  const [state, setState] = useState(LOADING);
-
-  // Run once when the page first loads.
-  // `ignore` prevents updating state if the page unmounts before the request finishes.
-  useEffect(() => {
-    let ignore = false;
-    loadHealth().then((result) => {
-      if (!ignore) setState(result);
-    });
-    return () => {
-      ignore = true;
-    };
-  }, []);
-
-  // "Check again" button
-  async function check() {
-    setState(LOADING);
-    setState(await loadHealth());
-  }
-
   return (
-    <main className="flex flex-1 items-center justify-center p-6">
-      <div className="w-full max-w-md space-y-6 rounded-xl border p-6">
-        <div>
-          <h1 className="text-xl font-semibold">AgentFlow AI</h1>
-          <p className="text-muted-foreground text-sm">Phase 2 · frontend ↔ backend connection check</p>
+    <div className="relative flex min-h-svh flex-col overflow-hidden">
+      {/* soft indigo glow behind the hero */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-x-0 -top-40 mx-auto h-96 max-w-3xl rounded-full bg-indigo-600/20 blur-3xl"
+      />
+
+      <header className="relative mx-auto flex h-16 w-full max-w-5xl items-center px-6">
+        <Logo />
+      </header>
+
+      <main className="relative mx-auto flex w-full max-w-5xl flex-1 flex-col items-center justify-center px-6 py-16 text-center">
+        <span className="text-muted-foreground mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-xs">
+          <span className="size-1.5 rounded-full bg-indigo-400" />
+          Multi-agent support · human in the loop
+        </span>
+        <h1 className="max-w-2xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl">
+          Support replies drafted by AI, <span className="text-indigo-400">approved by people</span>
+        </h1>
+        <p className="text-muted-foreground mt-4 max-w-xl text-base text-pretty">
+          Customers send a question. A pipeline of agents classifies it, finds the right help articles and drafts an
+          answer. Your team reviews every reply before it&apos;s sent.
+        </p>
+
+        <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+          <Button size="lg" render={<Link href="/support" />} nativeButton={false}>
+            <LifeBuoy data-icon="inline-start" />
+            Contact support
+          </Button>
+          <Button size="lg" variant="outline" render={<Link href="/dashboard" />} nativeButton={false}>
+            <LayoutDashboard data-icon="inline-start" />
+            Open dashboard
+            <ArrowRight data-icon="inline-end" />
+          </Button>
         </div>
 
-        <div className="flex items-start gap-3 rounded-lg bg-muted/50 p-4">
-          {state.status === "ok" && <CheckCircle2 className="mt-0.5 size-5 text-emerald-500" />}
-          {state.status === "error" && <XCircle className="mt-0.5 size-5 text-red-500" />}
-          {state.status === "loading" && <RotateCw className="mt-0.5 size-5 animate-spin text-muted-foreground" />}
+        <ol className="mt-16 grid w-full gap-3 text-left sm:grid-cols-3">
+          {STEPS.map(({ icon: Icon, title, text }, i) => (
+            <li key={title} className="bg-card/60 rounded-xl p-5 ring-1 ring-white/[0.06]">
+              <div className="flex items-center gap-3">
+                <span className="flex size-8 items-center justify-center rounded-lg bg-indigo-500/10 text-indigo-300 ring-1 ring-indigo-400/20">
+                  <Icon className="size-4" />
+                </span>
+                <span className="text-muted-foreground tabular text-xs">0{i + 1}</span>
+              </div>
+              <h2 className="mt-4 text-sm font-medium">{title}</h2>
+              <p className="text-muted-foreground mt-1 text-sm">{text}</p>
+            </li>
+          ))}
+        </ol>
+      </main>
 
-          <div className="space-y-1 text-sm">
-            {state.status === "loading" && <p>Checking API…</p>}
-            {state.status === "ok" && (
-              <>
-                <p className="font-medium">API connected</p>
-                <p className="text-muted-foreground">
-                  {state.data.app} v{state.data.version} · {state.data.env}
-                </p>
-              </>
-            )}
-            {state.status === "error" && (
-              <>
-                <p className="font-medium">API not reachable</p>
-                <p className="text-muted-foreground">{state.error}</p>
-              </>
-            )}
-            <p className="text-muted-foreground font-mono text-xs">{config.apiUrl}/health</p>
-          </div>
-        </div>
-
-        <Button variant="outline" onClick={check} className="w-full">
-          <RotateCw data-icon="inline-start" />
-          Check again
-        </Button>
-      </div>
-    </main>
+      <footer className="text-muted-foreground relative py-6 text-center text-xs">AgentFlow AI · learning project</footer>
+    </div>
   );
 }
