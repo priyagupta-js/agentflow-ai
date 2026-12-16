@@ -3,7 +3,7 @@
 Guidance for AI coding assistants working on this repo.
 
 ## Project
-**AgentFlow AI **: customers submit support requests; 4 AI agents (Classifier → Retriever → Resolver → Reviewer) classify the ticket, find help articles with RAG (ChromaDB), draft a grounded reply and review it; a support agent approves & sends it.
+**AgentFlow AI (v2)**: customers submit support requests; 4 AI agents (Classifier → Retriever → Resolver → Reviewer) classify the ticket, find help articles with RAG (ChromaDB), draft a grounded reply and review it; a support agent approves & sends it.
 
 **Read `docs/ARCHITECTURE.md` first.** It is the source of truth.
 
@@ -35,7 +35,22 @@ This is a learning project with a 2-day time box. When working here:
 8. Frontend: data fetching only through `src/lib/api.js`; icon-only buttons need a tooltip and `aria-label` (pencil = edit, trash = delete).
 
 ## Commands
-Added in Phase 2.
+```bash
+# backend (run from backend/)
+cp .env.example .env                      # first time only
+uv sync                                   # install dependencies
+uv run uvicorn app.main:app --reload      # http://localhost:8000  (API docs: /docs)
+uv run python -m scripts.seed             # load demo articles + tickets (--reset to start over)
+uv run python -m scripts.test_llm         # test NVIDIA chat + embeddings (uses 2 credits)
+uv add <package>                          # add a dependency
+
+# frontend (run from frontend/)
+cp .env.example .env.local                # first time only
+npm install
+npm run dev                               # http://localhost:3000
+npm run lint
+npx shadcn@latest add <component>         # add a shadcn component
+```
 
 ## Keep docs current
 When a change affects endpoints, tables, agents, config or architecture: update `docs/ARCHITECTURE.md` and add a row to its Change Log.

@@ -1,0 +1,38 @@
+[
+  {
+    "customer_name": "Asha Mehta",
+    "customer_email": "asha.mehta@example.com",
+    "subject": "Charged twice this month",
+    "message": "Hi, I see two charges for my subscription on my card this month. Can you refund the extra one please?"
+  },
+  {
+    "customer_name": "Rahul Verma",
+    "customer_email": "rahul.verma@example.com",
+    "subject": "Can't get into my account",
+    "message": "I tried my password a few times and now it says my account is locked. I need access urgently for a client meeting in an hour."
+  },
+  {
+    "customer_name": "Emily Clarke",
+    "customer_email": "emily.clarke@example.com",
+    "subject": "Package says delivered but it's not here",
+    "message": "Tracking for order #48213 says delivered yesterday, but there's nothing at my door and my neighbours haven't seen it."
+  },
+  {
+    "customer_name": "Maria Gonzalez",
+    "customer_email": "maria.gonzalez@example.com",
+    "subject": "Everything is down for our whole team",
+    "message": "This is unacceptable. The app hasn't loaded for anyone in our company for two hours and we are losing money. Fix it now."
+  },
+  {
+    "customer_name": "Liam O'Brien",
+    "customer_email": "liam.obrien@example.com",
+    "subject": "How do I download all our data?",
+    "message": "We're preparing a quarterly report. Is there a way to get everything from our workspace into spreadsheets?"
+  },
+  {
+    "customer_name": "Hannah Lee",
+    "customer_email": "hannah.lee@example.com",
+    "subject": "Podcast sponsorship",
+    "message": "Hello! We run a podcast for small business owners and would love to talk about a sponsorship partnership."
+  }
+]

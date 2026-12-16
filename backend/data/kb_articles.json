@@ -1,0 +1,74 @@
+[
+  {
+    "title": "How to request a refund",
+    "category": "billing",
+    "tags": ["refund", "money back", "payment"],
+    "content": "You can request a refund within 30 days of a charge. Go to Settings > Billing > Invoices, open the invoice and click 'Request refund'. Approved refunds go back to the original payment method within 5-7 business days. Annual plans are refunded for the unused full months."
+  },
+  {
+    "title": "Duplicate or unexpected charges",
+    "category": "billing",
+    "tags": ["charged twice", "duplicate charge", "invoice"],
+    "content": "A duplicate charge usually happens when a card payment is retried after a temporary bank decline. The extra pending charge disappears on its own within 3-5 business days. If both charges are final, note both invoice numbers from Settings > Billing > Invoices and request a refund for one of them. Duplicate charges are always refunded in full."
+  },
+  {
+    "title": "Changing or cancelling your subscription",
+    "category": "billing",
+    "tags": ["cancel", "downgrade", "upgrade", "plan"],
+    "content": "Change your plan any time in Settings > Billing > Plan. Upgrades apply immediately and are prorated. Downgrades and cancellations take effect at the end of the current billing period. After cancelling, your data stays available in read-only mode for 90 days."
+  },
+  {
+    "title": "Resetting your password",
+    "category": "account",
+    "tags": ["password", "forgot password", "reset", "login"],
+    "content": "Click 'Forgot password' on the sign-in page and enter your account email. The reset link is valid for 60 minutes. If the email doesn't arrive within 5 minutes, check your spam folder and make sure you used the email address on your account. Accounts using single sign-on (SSO) must reset the password with their company's identity provider."
+  },
+  {
+    "title": "Account locked after failed sign-in attempts",
+    "category": "account",
+    "tags": ["locked", "can't log in", "security"],
+    "content": "After 5 failed sign-in attempts your account is locked for 15 minutes to protect it. Wait 15 minutes and then reset your password using 'Forgot password'. Contacting support does not unlock the account sooner."
+  },
+  {
+    "title": "Two-factor authentication (2FA) problems",
+    "category": "account",
+    "tags": ["2fa", "authenticator", "verification code", "backup codes"],
+    "content": "If your authenticator app codes are rejected, make sure your phone's time is set automatically, because codes depend on the exact time. If you lost your phone, sign in with one of the backup codes you saved when enabling 2FA. If you have no backup codes, a workspace admin can reset 2FA for you from Admin > Members."
+  },
+  {
+    "title": "Tracking your order",
+    "category": "shipping",
+    "tags": ["tracking", "where is my order", "delivery status"],
+    "content": "We email a tracking number as soon as your order ships, usually within 1 business day. You can also find it under Orders > Order details. Tracking updates can take up to 24 hours to appear on the courier's website after the label is created."
+  },
+  {
+    "title": "Late or missing deliveries",
+    "category": "shipping",
+    "tags": ["late delivery", "missing package", "not received"],
+    "content": "If tracking shows 'delivered' but you don't have the package, check with neighbours and your building's mailroom, and wait 24 hours because couriers sometimes mark parcels delivered early. If it still hasn't arrived, contact us with your order number. We will open an investigation with the courier and send a replacement or a full refund."
+  },
+  {
+    "title": "Returns and exchanges",
+    "category": "shipping",
+    "tags": ["return", "exchange", "wrong item", "damaged"],
+    "content": "Items can be returned within 30 days of delivery in their original condition. Start a return from Orders > Order details > Return item to get a prepaid return label. Damaged or wrong items are replaced free of charge; include a photo when you start the return."
+  },
+  {
+    "title": "Fixing integration sync errors",
+    "category": "technical",
+    "tags": ["sync error", "integration", "api", "401", "429"],
+    "content": "Sync errors are usually caused by an expired connection. Go to Integrations, find the integration with a warning icon and click 'Reconnect'. Error codes: 401 means you need to re-authenticate, 429 means the other service's rate limit was hit and sync resumes automatically, 5xx means the other service is having problems."
+  },
+  {
+    "title": "The app is slow or not loading",
+    "category": "technical",
+    "tags": ["slow", "not loading", "crash", "performance", "outage"],
+    "content": "First check status.example.com for ongoing incidents. Then clear your browser cache, disable browser extensions and try a private window. In the desktop app, update to the latest version. If the problem continues, send us your browser version and a screenshot of the browser console."
+  },
+  {
+    "title": "Exporting your data",
+    "category": "product",
+    "tags": ["export", "csv", "backup", "download data"],
+    "content": "Workspace admins can export all data from Settings > Data > Export. Choose CSV for spreadsheets or JSON for a complete backup. Large exports are prepared in the background and a download link is emailed when ready. Download links expire after 7 days."
+  }
+]
