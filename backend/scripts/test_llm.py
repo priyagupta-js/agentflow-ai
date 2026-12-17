@@ -1,7 +1,7 @@
 """Your first LLM calls: one chat completion + one embedding.
 
 Run from backend/:   uv run python -m scripts.test_llm
-Uses 2 of your free NVIDIA credits.
+Uses 2 of your free NVIDIA credits (0 with LLM_MODE=mock).
 """
 
 import math
@@ -20,8 +20,9 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 def main() -> None:
     s = get_settings()
+    print(f"Mode:            {s.llm_mode}{'  (fake answers, no credits used)' if s.llm_mode == 'mock' else ''}")
     print(f"Base URL:        {s.nvidia_base_url}")
-    print(f"Chat model:      {s.chat_model}  (thinking: {'on' if s.chat_enable_thinking else 'off'})")
+    print(f"Chat model:      {s.chat_model}  (thinking: {s.chat_thinking})")
     print(f"Embedding model: {s.embedding_model}\n")
 
     try:
@@ -35,7 +36,7 @@ def main() -> None:
         )
         print("── Chat ──────────────────────────────")
         print(result.text.strip() or "⚠️  Empty answer: the model used all max_tokens on reasoning. "
-              "Set CHAT_ENABLE_THINKING=false or raise max_tokens.")
+              "Set CHAT_THINKING=off or raise max_tokens.")
         if result.reasoning:
             print(f"(reasoning, first 200 chars): {result.reasoning[:200]}…")
         print(f"tokens in/out: {result.input_tokens}/{result.output_tokens} · {result.latency_ms} ms\n")

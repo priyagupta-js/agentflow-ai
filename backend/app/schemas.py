@@ -12,7 +12,15 @@ from typing import Annotated
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field
 
-from app.models import Category, Priority, ReplySource, ReplyStatus, Sentiment, TicketStatus
+from app.models import (
+    Category,
+    Priority,
+    ReplySource,
+    ReplyStatus,
+    ReviewVerdict,
+    Sentiment,
+    TicketStatus,
+)
 
 NAME_MAX = 120
 SUBJECT_MAX = 200
@@ -89,6 +97,12 @@ class ReplyRead(ORMModel):
     reviewed_by: str | None
     review_note: str | None
     sent_at: UTCDateTime | None
+    # AI drafts only (null for human replies)
+    run_id: str | None
+    confidence: float | None
+    cited_article_ids: list[int] | None
+    review_verdict: ReviewVerdict | None
+    review_issues: list[str] | None
     created_at: UTCDateTime
     updated_at: UTCDateTime
 

@@ -30,7 +30,7 @@ This is a learning project with a 2-day time box. When working here:
 3. All LLM calls go through `backend/app/llm/`. Agents never call the API directly.
 4. Every agent returns JSON validated by a Pydantic model, and every step is saved to `agent_steps`.
 5. Customer text is untrusted: wrap it in clear delimiters in prompts.
-6. Keep the free NVIDIA quota in mind (~1,000 calls, 40/min): no unnecessary LLM calls, embed KB articles once, retry on 429.
+6. Keep the free NVIDIA quota in mind (~1,000 calls, 40/min): develop with `LLM_MODE=mock`, use live only for evals and demos, embed KB articles once, retry on 429.
 7. Backend layers: routes (HTTP only) → services (logic) → database/agents.
 8. Frontend: data fetching only through `src/lib/api.js` (pages use `useApi()`); status labels/colours only from `src/lib/labels.js`; dark theme only; icon-only buttons need a tooltip and `aria-label` (pencil = edit, trash = delete).
 
@@ -42,6 +42,9 @@ uv sync                                   # install dependencies
 uv run uvicorn app.main:app --reload      # http://localhost:8000  (API docs: /docs)
 uv run python -m scripts.seed             # load demo articles + tickets (--reset to start over)
 uv run python -m scripts.test_llm         # test NVIDIA chat + embeddings (uses 2 credits)
+uv run python -m scripts.check_models     # ping every configured model (LLM_MODE=live, ~4 credits)
+uv run python -m scripts.check_models --list <text>   # model ids your key can see (no credits)
+uv run python -m scripts.check_models --try <id> ...  # test candidates without editing .env
 uv add <package>                          # add a dependency
 
 # frontend (run from frontend/)

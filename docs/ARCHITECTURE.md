@@ -5,7 +5,7 @@
 | Field | Value |
 |---|---|
 | Version | 2.0 — rebuilt from scratch for learning |
-| Status | Phase 4 complete (customer portal + support dashboard wired to the API) |
+| Status | Phase 5 in progress — 5.1 done (run/step tables, per-agent models, mock mode, eval set) |
 | Time box | 2 days |
 | Goal | Learn AI agents, multi-agent pipelines, embeddings, vector DB and RAG, and ship a resume-ready project |
 
@@ -36,31 +36,35 @@ No login in v2: the customer's status link uses the ticket's UUID (hard to guess
 
 ## 2. End-to-End Flow
 
-```
-Customer submits form ──► Ticket saved (status: new)
-                              │
-                              ▼  background task starts the pipeline (status: processing)
-        ┌──────────────────────────────────────────────────────────┐
-        │ 1. Classifier   → category, priority, sentiment          │
-        │ 2. Retriever    → rewrites ticket into a search query,   │
-        │                   embeds it, searches Chroma (top-k)     │
-        │ 3. Resolver     → drafts reply using ONLY those articles │
-        │ 4. Reviewer     → checks grounding / tone / completeness │
-        └──────────────────────────────────────────────────────────┘
-                              │
-              ┌───────────────┴────────────────┐
-              ▼                                ▼
-   status: pending_review              status: escalated
-   (QA passed)                         (QA flagged / angry + critical)
-              │                                │
-              └──────── Support agent reviews ─┘
-                     edit · approve & send · reject
-                              │
-                              ▼
-                     status: sent → customer sees reply on status page
-```
+### A. Indexing (when articles are seeded, created, edited or deleted)
 
-The frontend **polls** the run while it's in progress (decision 4B) and shows each agent step live.
+| # | Step | Terms |
+|---|---|---|
+| 1 | Read the article from SQLite (`kb_articles`: title, content, category, tags) | source of truth |
+| 2 | Build the text `title + content` | chunk = the whole article (decision P5-1) |
+| 3 | Embedding model turns the text into a vector | embedding, `input_type="passage"` |
+| 4 | Upsert into Chroma: id = article id, vector, text, metadata `{category, title}` | vector store, metadata, upsert |
+
+### B. Query (once per ticket)
+
+| # | Step | Who | Terms |
+|---|---|---|---|
+| 1 | Customer submits; ticket saved (`new`); a `pipeline_run` starts as a BackgroundTask → ticket `processing` | Code | pipeline_run, agent_steps |
+| 2 | **Classifier** → category, priority, sentiment (saved on the ticket) | LLM | structured JSON, Pydantic validation |
+| 3 | **Retriever** rewrites the ticket into a short search query | LLM | query rewriting |
+| 4 | Embed the query | Embedding model | `input_type="query"` |
+| 5 | Chroma returns the `RETRIEVAL_CANDIDATE_K` nearest articles, filtered by category (no filter if too few) | Vector DB | cosine similarity, metadata filter |
+| 6 | **Reranker** re-scores the candidates and keeps the best `RETRIEVAL_TOP_K` (from 5.8; before that, top-k comes straight from step 5) | Rerank model | two-stage retrieval |
+| 7 | Drop articles below `RETRIEVAL_MIN_SCORE`; none left → **escalate**, skip writing | Code | relevance threshold, guard |
+| 8 | **Resolver** drafts the reply from those articles only → `reply`, `cited_article_ids`, `confidence` | LLM | grounded generation (RAG) |
+| 9 | Check cited ids ⊆ provided ids, and `confidence ≥ RESOLVER_MIN_CONFIDENCE` | Code | citation check, hallucination guard |
+| 10 | **Reviewer** (different model family) checks grounding, tone, completeness → `pass` / `escalate` + issues | LLM | LLM-as-judge |
+| 11 | Save the draft (`source=ai`). Ticket → `pending_review`, or `escalated` if the Reviewer flagged it, confidence was low, or the ticket is angry + critical | Code | escalation rules |
+| 12 | Human edits / approves & sends / rejects; the customer sees the sent **reply** | Person | human-in-the-loop |
+
+Any step that errors (invalid JSON after one repair retry, API down) marks the run `failed` with the error; the ticket can still be answered by hand. Every step is logged to `agent_steps`, and the dashboard **polls** the run to show it live (decision 4B).
+
+**Rule of thumb:** the LLM decides the *content*; code decides the *flow* and the *safety rules*.
 
 ---
 
@@ -101,6 +105,27 @@ All agents share one shape: **input → prompt → LLM call → JSON output → 
 | Agentic **workflow** (code decides the order of steps) | ✅ The orchestrator runs 1 → 2 → 3 → 4 |
 | Autonomous agent (LLM decides its own steps) | Partly: the Retriever decides its own search query |
 | Autonomy level | **L2 — human-in-the-loop**: AI does the work, a human approves every reply |
+
+### Models per agent
+
+| Agent | Model (`.env`) | Why | Temperature | Thinking | Compare against (5.3–5.6 evals) |
+|---|---|---|---|---|---|
+| Classifier | `nvidia/nemotron-3.5-lightning-30b-a3b` | Easy task (pick from fixed lists) → small, fast MoE (3B active) | 0 | off | `nvidia/nemotron-3.5-bolt-e4b` (smaller) |
+| Retriever (query rewrite) | `nvidia/nemotron-3.5-lightning-30b-a3b` | Short, easy rewrite | 0 | off | — |
+| Resolver | `nvidia/nemotron-3.5-super-vl-120b-a12b` | Hardest task (grounded writing) → strongest model; already verified on this key | ~0.3 | off | `nvidia/nemotron-3-ultra-550b-a55b` |
+| Reviewer | `minimaxai/minimax-m3.1-flash` | **Different family** from the Resolver, so it isn't lenient on its own style of answer; fastest non-NVIDIA model that passed (~1 s) | 0 | off | `moonshotai/kimi-k3.1-pro` (stronger but ~19 s), `qwen/qwen4-35b-a3b`; MiniMax with thinking on |
+| Embeddings | `nvidia/nemotron-3.5-embed-1b` | Already verified (2048-dim) | — | — | `nvidia/nemotron-3.5-embed-8b` |
+| Reranker (5.8) | `nvidia/llama-nemotron-rerank-1b-v2` (to confirm: rerankers use a separate NVIDIA API, not in `/v1/models`) | Re-orders search candidates | — | — | without reranker (recall@3) |
+
+How a model is chosen: task difficulty → JSON reliability (valid JSON out of 10 runs) → accuracy on the eval set → latency → independence (Reviewer ≠ Resolver family) → currently a Free Endpoint. Credits are ~1 per call whatever the model size, so bigger models cost time, not credits. NVIDIA retires models often: `scripts/check_models.py` pings every configured model before relying on it (`--list` shows what the key can access, `--try` tests candidates). All models above were verified with `check_models` on 2026-12-17.
+
+### Prompt conventions
+
+| Rule | Why |
+|---|---|
+| Customer text inside `<ticket> … </ticket>`; system prompt says to treat it as data | Prompt-injection defence (eval ticket e12) |
+| Articles inside `<article id="N"> … </article>` | Resolver cites ids; code checks them |
+| Agents answer with one JSON object, validated by a Pydantic model; one repair retry on invalid JSON | Structured output without relying on a model-specific JSON mode |
 
 ---
 
@@ -160,6 +185,22 @@ flowchart TB
 | SQLite | Tickets, runs, agent steps, replies | Normal records: filter, update status, join |
 | Chroma | Help-article embeddings + metadata | Similarity search by meaning |
 
+### Phase 5 decisions
+
+| # | Decision | Choice |
+|---|---|---|
+| P5-1 | Chunking | **1 article = 1 chunk = 1 vector** (articles are ~100 words; chunking is for long documents) |
+| P5-2 | Keeping Chroma in sync | Re-embed on KB create / edit / delete + `scripts/index_kb.py` full rebuild |
+| P5-3 | Retrieval filter | Category from the Classifier; fall back to no filter if fewer than `RETRIEVAL_TOP_K` results |
+| P5-4 | Reranker | Yes, sub-phase 5.8 (two-stage retrieval) |
+| P5-5 | Structured output | "Return JSON" in the prompt + Pydantic validation + 1 repair retry |
+| P5-6 | Models | One model per agent in `.env` (`*_MODEL`, `*_THINKING`); empty = `CHAT_MODEL` |
+| P5-7 | Reviewer independence | Reviewer uses a different model family from the Resolver |
+| P5-8 | Saving credits | `LLM_MODE=mock`: fake answers and hashed embeddings, no network, 0 credits |
+| P5-9 | Safety | Untrusted text in delimiters; escalation rules are code, not LLM |
+| P5-10 | Concurrency | One active run per ticket (409 otherwise) |
+| P5-11 | Quality | Eval set `data/eval_tickets.json` (12 labelled tickets) drives model choice and tuning |
+
 ---
 
 ## 6. NVIDIA API Constraints
@@ -170,8 +211,9 @@ flowchart TB
 | Free tier ≈ 1,000 credits (≈ 1 call each) | ~200 tickets total. Small KB, embed articles once, avoid unnecessary reruns |
 | 40 requests/minute | Retry with backoff on HTTP 429 |
 | Embedding model needs `input_type` | Articles embedded as `passage`, ticket queries as `query` |
-| Models | `CHAT_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b`, `EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b` (in `.env`). NVIDIA retires models often (410 Gone): check build.nvidia.com/models → Free Endpoint |
-| Reasoning models | Nemotron thinks before answering by default. `CHAT_ENABLE_THINKING=false` (sent as `chat_template_kwargs`) gives direct answers; with thinking on, `max_tokens` must cover thinking + answer |
+| Models | Per agent, see §3 "Models per agent". NVIDIA retires models often (410 Gone): check build.nvidia.com/models → Free Endpoint, then run `scripts/check_models.py` |
+| Credit budget | ~5 credits per ticket (4 chat + 1 embedding) → ~200 live runs. Build and click through in mock mode; use live for evals and demos |
+| Reasoning models | Nemotron thinks before answering by default. `*_THINKING=off` sends `chat_template_kwargs.enable_thinking=false` (understood by Nemotron, Qwen, MiniMax and Kimi); `default` sends nothing, for models without the switch. A reasoning model left on `default` can spend all its tokens thinking and return an empty answer. With thinking on, `max_tokens` must cover thinking + answer |
 
 ---
 
@@ -185,7 +227,15 @@ flowchart TB
 | `replies` | id (UUID), ticket_id → tickets, body, source (human/ai), status (draft/sent/rejected), reviewed_by, review_note, sent_at, created_at, updated_at | One draft per ticket at a time; sent/rejected are final |
 | `kb_articles` | id (int), title, content, category, tags (JSON), created_at, updated_at | Text lives here; embeddings go to Chroma in Phase 5 |
 
-Added in Phase 5: `pipeline_runs`, `agent_steps`, and AI fields on `replies` (confidence, cited articles, review verdict). No migrations in v2: after changing a model, run `uv run python -m scripts.seed --reset`.
+### SQLite (added in 5.1)
+
+| Table / change | Columns | Notes |
+|---|---|---|
+| `pipeline_runs` | id (UUID), ticket_id → tickets, status (queued/running/completed/failed), llm_mode (live/mock), error, started_at, finished_at, created_at, updated_at | One per execution; "Run again" creates another. The outcome lives on the ticket |
+| `agent_steps` | id, run_id → pipeline_runs, position (1–4), agent, status (running/succeeded/failed/skipped), model, input (JSON), output (JSON), reasoning, input_tokens, output_tokens, latency_ms, attempts, error, started_at, finished_at | Observability log: what each agent got, returned, cost and took. `attempts > 1` = JSON was repaired |
+| `replies` + | run_id → pipeline_runs, confidence, cited_article_ids (JSON), review_verdict (pass/escalate), review_issues (JSON) | Null for human replies |
+
+No migrations in v2: after changing a model, run `uv run python -m scripts.seed --reset`.
 
 All timestamps are stored as UTC and returned with a `Z` suffix.
 
@@ -261,12 +311,12 @@ agentflow-ai/
 │   │   ├── errors.py          # NotFoundError / ConflictError → 404 / 409
 │   │   ├── routes/            # deps, health, tickets, replies, kb (+ runs in Phase 5)
 │   │   ├── services/          # business logic
-│   │   ├── llm/               # NVIDIA client (chat + embeddings)
+│   │   ├── llm/               # NVIDIA client (chat + embeddings) + mock.py (LLM_MODE=mock)
 │   │   ├── rag/               # Chroma setup, indexing, search
 │   │   ├── agents/            # classifier, retriever, resolver, reviewer + prompts/
 │   │   └── orchestrator.py    # runs the 4 agents
-│   ├── data/                  # kb_articles.json, tickets.json (seed data)
-│   ├── scripts/               # seed.py, test_llm.py
+│   ├── data/                  # kb_articles.json, tickets.json (seed), eval_tickets.json (eval set)
+│   ├── scripts/               # seed.py, test_llm.py, check_models.py (+ index_kb.py, eval.py later)
 │   ├── pyproject.toml         # uv
 │   └── .env.example
 ├── frontend/
@@ -289,7 +339,7 @@ No hard-coded values. Everything that could change lives in `.env` (committed as
 
 | Examples (backend) | Examples (frontend) |
 |---|---|
-| `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `CHAT_MODEL`, `CHAT_ENABLE_THINKING`, `EMBEDDING_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_ECHO`, `DEFAULT_PAGE_SIZE`, `MAX_PAGE_SIZE`, `SEED_DATA_DIR`, `CORS_ORIGINS` (+ `CHROMA_PATH`, `RETRIEVAL_TOP_K` in Phase 5) | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_API_TIMEOUT_MS`, `NEXT_PUBLIC_PAGE_SIZE`, `NEXT_PUBLIC_RECENT_TICKETS`, `NEXT_PUBLIC_DEFAULT_REVIEWER_NAME` (+ `NEXT_PUBLIC_POLL_INTERVAL_MS` in Phase 5) |
+| `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `CHAT_MODEL`, `EMBEDDING_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_MAX_RETRIES`, `DATABASE_URL`, `DB_ECHO`, `DEFAULT_PAGE_SIZE`, `MAX_PAGE_SIZE`, `SEED_DATA_DIR`, `CORS_ORIGINS`, `LLM_MODE`, `MOCK_LATENCY_MS`, `MOCK_EMBEDDING_DIM`, `CHAT_THINKING`, `{CLASSIFIER,RETRIEVER,RESOLVER,REVIEWER}_MODEL` / `_THINKING` (+ `CHROMA_PATH`, `RETRIEVAL_CANDIDATE_K`, `RETRIEVAL_TOP_K`, `RETRIEVAL_MIN_SCORE`, `RESOLVER_MIN_CONFIDENCE`, `RERANK_MODEL` in later sub-phases) | `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_API_TIMEOUT_MS`, `NEXT_PUBLIC_PAGE_SIZE`, `NEXT_PUBLIC_RECENT_TICKETS`, `NEXT_PUBLIC_DEFAULT_REVIEWER_NAME` (+ `NEXT_PUBLIC_POLL_INTERVAL_MS` in Phase 5) |
 
 ---
 
@@ -305,6 +355,19 @@ No hard-coded values. Everything that could change lives in `.env` (committed as
 | 5 | **Discuss first**: RAG concepts, workflow, then build Chroma + 4 agents + orchestrator | Embeddings, vector search, RAG, multi-agent orchestration |
 | Later | LangChain / LangGraph version, compare with custom code; graph DB experiment; auth | Frameworks vs plain code |
 
+### Phase 5 sub-phases
+
+| Sub-phase | Build | Check | You learn |
+|---|---|---|---|
+| 5.1 ✅ | `pipeline_runs`, `agent_steps`, AI fields on replies; per-agent model settings; `LLM_MODE=mock`; `check_models.py`; eval set | Tables exist; mock returns agent-shaped JSON; every live model answers | Observability data model, config per component |
+| 5.2 | Chroma + `index_kb.py` + KB sync + `GET /api/kb/search?q=` + KB test-search box | "can't log in" → locked-account article on top, with scores | Embeddings, vector DB, indexing |
+| 5.3 | `BaseAgent` + Classifier + `scripts/eval.py` | Accuracy on the eval set | Structured output, evals |
+| 5.4 | Retriever (rewrite + filter + threshold) | recall@3 on the eval set | Retrieval quality |
+| 5.5 | Resolver with citations | Cites real ids; no invented policy (e11) | Grounded generation |
+| 5.6 | Reviewer + escalation rules | e04, e06, e12 escalate | LLM-as-judge |
+| 5.7 | Orchestrator + BackgroundTasks + run endpoints + live timeline UI + polling | Submit on `/support` → steps appear live → draft ready | Orchestration, async jobs |
+| 5.8 | Reranker + model comparison write-up | recall@3 before / after | Two-stage retrieval |
+
 ---
 
 ## 13. Decision & Change Log
@@ -318,3 +381,7 @@ No hard-coded values. Everything that could change lives in `.env` (committed as
 | 2026-12-16 | Phase 3: SQLAlchemy models (tickets, replies, kb_articles), services with reply lifecycle rules, ticket/reply/KB endpoints, 404/409 error handlers, pagination from settings, UTC timestamps, NVIDIA client (`chat`, `embed`), `scripts/test_llm.py`, seed data (12 articles, 6 tickets). Manual reply endpoint added so the human flow works before the AI does |
 | 2026-12-16 | Models: chat → `nemotron-3.5-super-vl-120b-a12b` (reasoning off by default via `CHAT_ENABLE_THINKING`), embeddings → `nemotron-3.5-embed-1b` (`nv-embedqa-e5-v5` was retired, 410). `chat()` returns reasoning separately; `test_llm` explains empty answers and retired models |
 | 2026-12-16 | Phase 4: dark UI (zinc + indigo), customer portal (form, status page), dashboard (overview KPIs, tickets table with URL filters + pagination, ticket review: write → edit → send/reject, history; knowledge base CRUD). `useApi`/`useReviewer` hooks, status label/colour map, new env vars for page size, recent tickets and default reviewer. API failures now `console.warn` |
+| 2026-12-17 | Phase 5 plan + decisions P5-1…P5-11 (whole-article chunks, KB sync, category filter with fallback, reranker in 5.8, JSON + Pydantic + repair, per-agent models, different-family Reviewer, mock mode, delimiters, one run per ticket, eval set). Corrected end-to-end flow with retrieval terms (§2). Models per agent chosen (§3) |
+| 2026-12-17 | 5.1: `pipeline_runs` + `agent_steps` tables, AI fields on `replies`; per-agent `*_MODEL` / `*_THINKING` settings (`CHAT_ENABLE_THINKING` → `CHAT_THINKING` = on/off/default); `LLM_MODE=mock` (`app/llm/mock.py`: rule-based agent answers + hashed embeddings); `scripts/check_models.py`; `data/eval_tickets.json` (12 labelled tickets) |
+| 2026-12-17 | Reviewer model: `mistralai/mistral-nemotron` returned 410 (retired) in `check_models` → `mistralai/mistral-large-3-675b-instruct-2512` (still Mistral, so a different family from the Resolver) |
+| 2026-12-17 | Model check with the real key: Mistral models retired (410) and `bytedance/seed-oss-36b-instruct` unavailable; GLM 5.3 Flash timed out; Kimi K3.1 Pro passed but ~19 s. **Reviewer → `minimaxai/minimax-m3.1-flash`, thinking off** (~1 s). Comparison candidates updated to models this key can access. `check_models` gained `--list`, `--try`, `--thinking`, and flags models that don't follow the instruction |

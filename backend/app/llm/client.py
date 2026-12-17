@@ -5,7 +5,10 @@ point it at NVIDIA's URL. (This is not LangChain — it's a plain HTTP client.)
 
 Two operations:
 - chat()  → send messages, get text back            (used by every agent)
-- embed() → turn text into vectors (lists of floats) (used by RAG in Phase 5)
+- embed() → turn text into vectors (lists of floats) (used by RAG)
+
+With LLM_MODE=mock both return fake results from app/llm/mock.py: no network,
+no credits. Callers can't tell the difference, which is the point.
 """
 
 import time
@@ -15,7 +18,7 @@ from typing import Literal
 
 from openai import OpenAI
 
-from app.config import get_settings
+from app.config import Thinking, get_settings
 
 
 @lru_cache  # one client for the whole app (it keeps a connection pool)
@@ -38,25 +41,41 @@ class ChatResult:
     input_tokens: int
     output_tokens: int
     latency_ms: int
+    mocked: bool = False  # True when LLM_MODE=mock produced this
+
+
+def _thinking_body(thinking: Thinking) -> dict:
+    """Nemotron's reasoning switch. Not part of the OpenAI API, so it goes in extra_body.
+    "default" sends nothing — other model families may reject unknown template options."""
+    if thinking == "default":
+        return {}
+    return {"chat_template_kwargs": {"enable_thinking": thinking == "on"}}
 
 
 def chat(
     messages: list[dict],
     *,
+    purpose: str = "chat",
     model: str | None = None,
     temperature: float = 0.0,
     max_tokens: int = 512,
-    thinking: bool | None = None,
+    thinking: Thinking | None = None,
 ) -> ChatResult:
     """One chat completion. `messages` = [{"role": "system"|"user"|"assistant", "content": "..."}]
 
-    `thinking`: turn reasoning on/off for this call (default: CHAT_ENABLE_THINKING).
+    `purpose`: who is calling (e.g. "classifier"). Mock mode uses it to pick a fake answer.
+    `thinking`: "on" / "off" / "default" for this call (None = CHAT_THINKING).
     With reasoning on, max_tokens must leave room for BOTH the thinking and the answer,
     otherwise the answer comes back empty.
     """
     settings = get_settings()
     model = model or settings.chat_model
-    enable_thinking = settings.chat_enable_thinking if thinking is None else thinking
+    thinking = thinking or settings.chat_thinking
+
+    if settings.llm_mode == "mock":
+        from app.llm.mock import mock_chat  # imported lazily: live mode never loads it
+
+        return mock_chat(messages, purpose=purpose, model=model)
 
     started = time.perf_counter()
     response = get_client().chat.completions.create(
@@ -64,8 +83,7 @@ def chat(
         messages=messages,
         temperature=temperature,
         max_tokens=max_tokens,
-        # Not part of the OpenAI API → extra_body. Models without a reasoning mode ignore it.
-        extra_body={"chat_template_kwargs": {"enable_thinking": enable_thinking}},
+        extra_body=_thinking_body(thinking),
     )
     message = response.choices[0].message
     usage = response.usage
@@ -88,6 +106,11 @@ def embed(texts: list[str], *, input_type: Literal["passage", "query"]) -> list[
     - "query"   when embedding the search question (the ticket)
     This isn't part of the OpenAI API, so it goes in `extra_body`.
     """
+    if get_settings().llm_mode == "mock":
+        from app.llm.mock import mock_embed
+
+        return mock_embed(texts)
+
     response = get_client().embeddings.create(
         model=get_settings().embedding_model,
         input=texts,
